@@ -1,0 +1,208 @@
+@import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;500;600;700&family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=swap');
+@import "tailwindcss";
+
+:root {
+  --primary-fixed-dim: #4edea3;
+  --on-secondary: #472a00;
+  --surface: #0b1326;
+  --inverse-on-surface: #283044;
+  --inverse-surface: #dae2fd;
+  --on-primary: #003824;
+  --on-background: #dae2fd;
+  --tertiary-container: #ff7a73;
+  --secondary-container: #ee9800;
+  --tertiary-fixed: #ffdad7;
+  --background: #0b1326;
+  --secondary: #ffb95f;
+  --secondary-fixed-dim: #ffb95f;
+  --on-tertiary-fixed-variant: #930013;
+  --tertiary: #ffb3ad;
+  --outline-variant: #3c4a42;
+  --surface-tint: #4edea3;
+  --on-error: #690005;
+  --on-tertiary-container: #79000e;
+  --surface-container-highest: #2d3449;
+  --error-container: #93000a;
+  --surface-dim: #0b1326;
+  --surface-variant: #2d3449;
+  --on-surface: #dae2fd;
+  --on-tertiary: #68000a;
+  --surface-container: #171f33;
+  --outline: #86948a;
+  --on-secondary-fixed: #2a1700;
+  --surface-container-low: #131b2e;
+  --secondary-fixed: #ffddb8;
+  --error: #ffb4ab;
+  --on-secondary-container: #5b3800;
+  --on-primary-container: #00422b;
+  --on-secondary-fixed-variant: #653e00;
+  --on-tertiary-fixed: #410004;
+  --primary: #4edea3;
+  --surface-container-high: #222a3d;
+  --primary-fixed: #6ffbbe;
+  --surface-bright: #31394d;
+  --primary-container: #10b981;
+  --on-primary-fixed: #002113;
+  --inverse-primary: #006c49;
+  --tertiary-fixed-dim: #ffb3ad;
+  --surface-container-lowest: #060e20;
+  --on-error-container: #ffdad6;
+  --on-surface-variant: #bbcabf;
+  --on-primary-fixed-variant: #005236;
+  --green: #10b981;
+  --green-dim: #4edea3;
+  --green-bg: rgba(16, 185, 129, 0.14);
+  --red: #ff7a73;
+  --red-bg: rgba(255, 122, 115, 0.14);
+  --grey: #94a3b8;
+  --grey-bg: rgba(148, 163, 184, 0.14);
+  --gold: #ee9800;
+  --border: rgba(255, 255, 255, 0.08);
+  --bg-primary: #08111f;
+  --bg-secondary: #101b2f;
+  --bg-card: #0d1728;
+  --text-primary: #ffffff;
+  --text-secondary: #cbd5e1;
+  --text-muted: #7b8aa5;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  min-height: 100%;
+  width: 100%;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  margin: 0;
+  font-family: 'Inter', sans-serif;
+  background: var(--surface);
+  color: var(--on-surface);
+  min-height: 100dvh;
+  padding-bottom: 96px;
+  overflow-x: hidden;
+}
+
+#root {
+  overflow-x: hidden;
+}
+
+img,
+svg,
+canvas,
+video {
+  max-width: 100%;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-headline {
+  font-family: 'Space Grotesk', sans-serif;
+}
+
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  -webkit-font-smoothing: antialiased;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.home-dates-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior-x: contain;
+  scroll-snap-type: x proximity;
+  scrollbar-width: none;
+}
+
+.home-dates-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+.glass-card,
+.glass-panel {
+  background: rgba(19, 27, 46, 0.8);
+  backdrop-filter: blur(12px);
+  border-top: 0.5px solid rgba(60, 74, 66, 0.15);
+  border-left: 0.5px solid rgba(60, 74, 66, 0.15);
+}
+
+.btn-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 999px;
+  background: var(--green);
+  color: #032919;
+  font-weight: 700;
+  padding: 0.75rem 1.25rem;
+  transition: opacity 0.2s ease;
+}
+
+.btn-primary:hover {
+  opacity: 0.92;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--text-primary);
+  font-weight: 700;
+  padding: 0.75rem 1.25rem;
+}
+
+.badge-safe,
+.badge-risky,
+.badge-notbet {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.badge-safe {
+  background: var(--green-bg);
+  color: var(--green);
+}
+
+.badge-risky {
+  background: var(--red-bg);
+  color: var(--red);
+}
+
+.badge-notbet {
+  background: var(--grey-bg);
+  color: var(--grey);
+}
