@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/useAuth';
 import api from '../api/axios';
+import Modal from '../components/Modal';
 import { FaPlus, FaCheck, FaXmark, FaBan, FaChartLine } from 'react-icons/fa6';
 import { FaEdit, FaSignOutAlt, FaSave, FaTrash } from 'react-icons/fa';
 
@@ -176,6 +177,25 @@ const Admin = () => {
   const [editingMatch, setEditingMatch] = useState(null);
   const [showForm, setShowForm] = useState(false);
   const [settings, setSettings] = useState({ socialLinks: { telegram: '', tiktok: '' }, shareMessage: '' });
+  const [statusModalOpen, setStatusModalOpen] = useState(false);
+  const [statusModalMatch, setStatusModalMatch] = useState(null);
+  const [statusModalNew, setStatusModalNew] = useState('won');
+  const [statusModalScore, setStatusModalScore] = useState('');
+  const [statusHistory, setStatusHistory] = useState(() => {
+    try {
+      const raw = localStorage.getItem('matchStatusHistory');
+      return raw ? JSON.parse(raw) : {};
+    } catch {
+      return {};
+    }
+  });
+
+  // Bulk import states
+  const [bulkJsonText, setBulkJsonText] = useState('');
+  const [bulkFileName, setBulkFileName] = useState('');
+  const [importing, setImporting] = useState(false);
+  const [bulkReport, setBulkReport] = useState(null);
+  const [showBulkModal, setShowBulkModal] = useState(false);
 
   async function fetchMatches() {
     try {
@@ -209,6 +229,45 @@ const Admin = () => {
     syncDashboard();
   }, [admin]);
 
+  const handleBulkFile = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setBulkFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (ev) => {
+      setBulkJsonText(String(ev.target.result || ''));
+    };
+    reader.readAsText(file);
+  };
+
+  const handleBulkImport = async () => {
+    if (!bulkJsonText) return alert('Aucun JSON fourni');
+    let parsed;
+    try {
+      parsed = JSON.parse(bulkJsonText);
+      if (!Array.isArray(parsed)) {
+        // allow single object by wrapping
+        parsed = [parsed];
+      }
+    } catch (err) {
+      return alert('JSON invalide: ' + err.message);
+    }
+
+    setImporting(true);
+    try {
+      const res = await api.post('/matches/bulk', parsed);
+      setBulkReport(res.data);
+      setShowBulkModal(true);
+      // refresh dashboard lists
+      fetchMatches();
+      fetchStats();
+    } catch (err) {
+      alert('Erreur import: ' + (err.response?.data?.message || err.message));
+    } finally {
+      setImporting(false);
+    }
+  };
+
   const handleLogin = async (e) => {
     e.preventDefault();
     try {
@@ -220,12 +279,9 @@ const Admin = () => {
   };
 
   const handleResult = async (matchId, status) => {
+    // Legacy quick action: ask for score via prompt and apply
     const score = prompt('Score (ex: 2-1) :');
-    try {
-      await api.put(`/matches/${matchId}/result`, { status, score: score || '' });
-      fetchMatches();
-      fetchStats();
-    } catch (err) { alert('Erreur: ' + err.message); }
+    await applyStatusChange(matchId, status, score || '');
   };
 
   const handleDelete = async (matchId) => {
@@ -234,6 +290,54 @@ const Admin = () => {
       await api.delete(`/matches/${matchId}`);
       fetchMatches();
     } catch (err) { alert('Erreur: ' + err.message); }
+  };
+
+  const applyStatusChange = async (matchId, newStatus, score = '') => {
+    // confirmation already handled by modal or prompt in caller
+    try {
+      await api.put(`/matches/${matchId}/result`, { status: newStatus, score: score || '' });
+
+      // Update local matches immediately for responsiveness
+      setMatches((prev) => prev.map(m => {
+        if (m._id !== matchId) return m;
+        return { ...m, result: { status: newStatus, score: score || '' } };
+      }));
+
+      // Update stats from server
+      fetchStats();
+
+      // Append to local history (stored in localStorage) - bonus feature
+      setStatusHistory((prev) => {
+        const cur = { ...(prev || {}) };
+        const hist = cur[matchId] ? [...cur[matchId]] : [];
+        const now = new Date().toISOString();
+        const adminUser = admin?.username || 'admin';
+        hist.push({ to: newStatus, score: score || '', at: now, by: adminUser });
+        cur[matchId] = hist;
+        try { localStorage.setItem('matchStatusHistory', JSON.stringify(cur)); } catch (e) { /* ignore */ }
+        return cur;
+      });
+
+    } catch (err) {
+      alert('Erreur: ' + (err.response?.data?.message || err.message));
+      // re-fetch to ensure consistency
+      fetchMatches();
+      fetchStats();
+    }
+  };
+
+  const openStatusModal = (match) => {
+    setStatusModalMatch(match);
+    setStatusModalNew(match.result?.status === 'won' ? 'lost' : 'won');
+    setStatusModalScore(match.result?.score || '');
+    setStatusModalOpen(true);
+  };
+
+  const confirmStatusModal = async () => {
+    if (!statusModalMatch) return;
+    await applyStatusChange(statusModalMatch._id, statusModalNew, statusModalScore);
+    setStatusModalOpen(false);
+    setStatusModalMatch(null);
   };
 
   const handleSaveSettings = async () => {
@@ -361,6 +465,103 @@ const Admin = () => {
           <FaSave size={12} /> Sauvegarder
         </button>
       </section>
+      {/* Bulk JSON Import */}
+      <section className="glass-card rounded-2xl p-5 md:p-8">
+        <h3 className="font-headline font-bold text-sm uppercase tracking-wider mb-4" style={{ color: 'var(--text-muted)' }}>
+          Import JSON — Import en masse
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="md:col-span-2">
+            <label className="text-[10px] font-bold uppercase mb-1 block" style={{ color: 'var(--text-muted)' }}>Fichier JSON (optionnel)</label>
+            <input type="file" accept="application/json" onChange={handleBulkFile}
+              className="w-full rounded-xl px-4 py-2.5 text-sm" />
+            {bulkFileName && <div className="text-[12px] mt-2" style={{ color: 'var(--text-muted)' }}>Fichier: {bulkFileName}</div>}
+          </div>
+          <div>
+            <label className="text-[10px] font-bold uppercase mb-1 block" style={{ color: 'var(--text-muted)' }}>Actions</label>
+            <div className="flex flex-col gap-2">
+              <button onClick={handleBulkImport} disabled={importing} className="btn-primary">
+                {importing ? 'Importation...' : 'Importer'}
+              </button>
+              <button onClick={() => { setBulkJsonText(''); setBulkFileName(''); setBulkReport(null); }} className="btn-ghost">
+                Réinitialiser
+              </button>
+            </div>
+          </div>
+        </div>
+        <div className="mt-4">
+          <label className="text-[10px] font-bold uppercase mb-1 block" style={{ color: 'var(--text-muted)' }}>Ou coller le JSON</label>
+          <textarea value={bulkJsonText} onChange={e => setBulkJsonText(e.target.value)} rows={8}
+            className="w-full rounded-xl px-4 py-3 text-sm resize-none" style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)' }}
+            placeholder='Collez un tableau JSON: [ { ... }, { ... } ] ou un objet unique' />
+        </div>
+      </section>
+      {/* Status change modal */}
+      <Modal open={statusModalOpen} title={statusModalMatch ? `Modifier statut — ${statusModalMatch.homeTeam.name} vs ${statusModalMatch.awayTeam.name}` : 'Modifier statut'} onClose={() => setStatusModalOpen(false)}>
+        <div className="p-5">
+          <div className="mb-4">
+            <label className="text-xs font-bold block mb-2">Nouveau statut</label>
+            <select value={statusModalNew} onChange={e => setStatusModalNew(e.target.value)} className="w-full rounded-xl px-4 py-3">
+              <option value="won">Gagné</option>
+              <option value="lost">Perdu</option>
+              <option value="notbet">Not Bet</option>
+            </select>
+          </div>
+          <div className="mb-4">
+            <label className="text-xs font-bold block mb-2">Score (optionnel)</label>
+            <input value={statusModalScore} onChange={e => setStatusModalScore(e.target.value)} placeholder="ex: 2-1" className="w-full rounded-xl px-4 py-3" />
+          </div>
+          {statusHistory[statusModalMatch?._id] && (
+            <div className="mb-4">
+              <label className="text-xs font-bold block mb-2">Historique local des statuts</label>
+              <div className="text-[13px] max-h-40 overflow-auto rounded p-2" style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)' }}>
+                {(statusHistory[statusModalMatch._id] || []).slice().reverse().map((h, idx) => (
+                  <div key={idx} className="mb-2">
+                    <div><strong>{h.to}</strong> — {h.score || '--'}</div>
+                    <div className="text-[12px]" style={{ color: 'var(--text-muted)' }}>{new Date(h.at).toLocaleString()} • par {h.by}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setStatusModalOpen(false)} className="btn-ghost">Annuler</button>
+            <button onClick={confirmStatusModal} className="btn-primary">Confirmer</button>
+          </div>
+        </div>
+      </Modal>
+
+      {/* Bulk import result modal */}
+      <Modal open={showBulkModal} title={bulkReport ? `Import — ${bulkReport.saved} réussis / ${bulkReport.failed} échoués` : 'Import'} onClose={() => setShowBulkModal(false)}>
+        <div className="p-4">
+          {bulkReport ? (
+            <div className="space-y-3">
+              <div className="text-sm">Total reçus: <strong>{bulkReport.total}</strong></div>
+              <div className="text-sm">Enregistrés: <strong>{bulkReport.saved}</strong></div>
+              <div className="text-sm">Dupliqués ignorés: <strong>{bulkReport.skippedDuplicates}</strong></div>
+              <div className="text-sm">Échecs: <strong>{bulkReport.failed}</strong></div>
+              {bulkReport.failedItems && bulkReport.failedItems.length > 0 && (
+                <div>
+                  <h4 className="font-bold text-sm mb-2">Détails des échecs</h4>
+                  <div className="max-h-64 overflow-auto rounded p-2" style={{ background: 'var(--bg-primary)', border: '1px solid var(--border)' }}>
+                    {bulkReport.failedItems.map((f, idx) => (
+                      <div key={idx} className="mb-3">
+                        <div className="text-[12px] font-bold">Index: {f.index} — Raison: {f.reason}</div>
+                        <pre className="text-[11px] p-2 mt-1 rounded" style={{ background: 'rgba(0,0,0,0.25)', overflowX: 'auto' }}>{JSON.stringify(f.item, null, 2)}</pre>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div>Pas encore de rapport</div>
+          )}
+          <div className="mt-4 flex justify-end">
+            <button onClick={() => { setShowBulkModal(false); setBulkReport(null); }} className="btn-primary">Fermer</button>
+          </div>
+        </div>
+      </Modal>
 
       {/* Matches Table */}
       <section className="glass-card rounded-2xl overflow-hidden">
@@ -416,16 +617,28 @@ const Admin = () => {
                           style={{ background: 'var(--grey-bg)', color: 'var(--grey)' }} title="Not Bet">
                           <FaBan size={10} />
                         </button>
+                        <button onClick={() => openStatusModal(match)}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center transition-all hover:scale-110"
+                          title="Modifier le statut">
+                          <FaEdit size={12} />
+                        </button>
                       </div>
                     ) : (
-                      <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${
-                        match.result.status === 'won' ? 'badge-safe' :
-                        match.result.status === 'lost' ? 'badge-risky' : 'badge-notbet'
-                      }`}>
-                        {match.result.status === 'won' ? '✅ Gagné' :
-                         match.result.status === 'lost' ? '❌ Perdu' : '⚫ Not Bet'}
-                        {match.result.score && ` (${match.result.score})`}
-                      </span>
+                      <div className="flex items-center justify-center gap-2">
+                        <span className={`px-2 py-1 rounded-full text-[10px] font-bold ${
+                          match.result.status === 'won' ? 'badge-safe' :
+                          match.result.status === 'lost' ? 'badge-risky' : 'badge-notbet'
+                        }`}
+                          title={`Statut: ${match.result.status}`}>
+                          {match.result.status === 'won' ? '✅ Gagné' :
+                           match.result.status === 'lost' ? '❌ Perdu' : '⚫ Not Bet'}
+                          {match.result.score && ` (${match.result.score})`}
+                        </span>
+                        <button onClick={() => openStatusModal(match)}
+                          className="w-7 h-7 rounded-lg flex items-center justify-center transition-all hover:scale-110" title="Modifier le statut">
+                          <FaEdit size={12} />
+                        </button>
+                      </div>
                     )}
                   </td>
                   <td className="px-4 py-3 text-right">
