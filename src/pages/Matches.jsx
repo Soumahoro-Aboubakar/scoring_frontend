@@ -1,7 +1,6 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import AsyncState from '../components/AsyncState';
-import { useAsyncData } from '../hooks/useAsyncData';
-import { getMatches } from '../services/matches';
+import { useGetMatchesQuery } from '../store/apiSlice';
 import { formatMatchDate, getRecommendationTheme } from '../utils/match';
 
 const Matches = () => {
@@ -9,10 +8,7 @@ const Matches = () => {
   const status = searchParams.get('status') || 'all';
   const recommendation = searchParams.get('recommendation') || 'all';
 
-  const { data, loading, error } = useAsyncData(
-    () => getMatches({ limit: 50, status, recommendation }),
-    [status, recommendation]
-  );
+  const { data, isLoading: loading, error } = useGetMatchesQuery({ limit: 50, status, recommendation });
 
   const updateFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
@@ -94,11 +90,21 @@ const Matches = () => {
                   {match.awayTeam.name}
                 </h2>
                 <div className="mt-5 rounded-2xl bg-[#101b2f] p-4">
-                  <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#7b8aa5]">Option recommandée</p>
-                  <p className="mt-2 text-sm font-semibold text-white">{match.predictions.safe.label}</p>
-                  <div className="mt-4 flex items-center justify-between text-sm">
-                    <span className="text-[#94a3b8]">Confiance</span>
-                    <span className="font-bold text-[#7dd3a7]">{match.predictions.safe.confidence}%</span>
+                  <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#7b8aa5]">Option principale</p>
+                  <p className="mt-2 text-sm font-semibold text-white">{match.predictions.primary?.label || match.predictions.safe.label}</p>
+                  <div className="mt-4 grid grid-cols-3 gap-3 text-sm">
+                    <div>
+                      <span className="block text-[#94a3b8]">Confiance</span>
+                      <span className="font-bold text-[#7dd3a7]">{match.predictions.primary?.confidence || match.predictions.safe.confidence}%</span>
+                    </div>
+                    <div>
+                      <span className="block text-[#94a3b8]">Score</span>
+                      <span className="font-bold text-white">{match.predictions.exactScore?.label || '--'}</span>
+                    </div>
+                    <div>
+                      <span className="block text-[#94a3b8]">Secondaire</span>
+                      <span className="font-bold text-white">{match.predictions.secondary?.label || match.predictions.risky?.label || '--'}</span>
+                    </div>
                   </div>
                 </div>
               </Link>

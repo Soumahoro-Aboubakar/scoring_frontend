@@ -30,8 +30,23 @@ export const getRecommendationTheme = (recommendationType) => {
 export const buildMatchReasons = (match) => {
   const reasons = [];
 
-  if (match?.predictions?.safe?.confidence) {
-    reasons.push(`Confiance algorithmique estimée à ${match.predictions.safe.confidence}%.`);
+  const primary = match?.predictions?.primary || match?.predictions?.safe;
+  const secondary = match?.predictions?.secondary || match?.predictions?.risky;
+
+  if (primary?.confidence) {
+    reasons.push(`Confiance algorithmique estimée à ${primary.confidence}%.`);
+  }
+
+  if (secondary?.label) {
+    reasons.push(`Option secondaire: ${secondary.label} avec ${secondary.confidence || 0}% de confiance.`);
+  }
+
+  if (match?.predictions?.exactScore?.label) {
+    reasons.push(`Score exact projeté: ${match.predictions.exactScore.label}.`);
+  }
+
+  if (match?.predictions?.goalEstimate?.label) {
+    reasons.push(match.predictions.goalEstimate.label);
   }
 
   if (match?.odds) {
@@ -40,6 +55,10 @@ export const buildMatchReasons = (match) => {
 
   if (match?.recommendationLabel) {
     reasons.push(`Option recommandée: ${match.recommendationLabel}.`);
+  }
+
+  if (match?.predictions?.analysis?.summary) {
+    reasons.push(match.predictions.analysis.summary);
   }
 
   if (match?.explanation) {

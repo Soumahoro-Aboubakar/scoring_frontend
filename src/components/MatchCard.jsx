@@ -1,4 +1,8 @@
+import { useDispatch, useSelector } from 'react-redux';
+import { addToCart, selectIsMatchInCart } from '../store/cartSlice';
+
 const MatchCard = ({ match, format = 'card', index = 0 }) => {
+  const dispatch = useDispatch();
   // format can be 'card' (for Top Matches carousel) or 'list' (for Recent Feed)
 
   const defaultMatch = {
@@ -9,6 +13,21 @@ const MatchCard = ({ match, format = 'card', index = 0 }) => {
 
   const data = match || defaultMatch;
   const isSafe = (data.predictions?.safe?.confidence || 90) >= 80;
+  
+  // Make up a default matchId if none exists
+  const matchId = data._id || `dummy-${index}`;
+  const inCart = useSelector(selectIsMatchInCart(matchId));
+
+  const handleAddToCart = (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dispatch(addToCart({ 
+      match: { ...data, _id: matchId }, 
+      option: 'safe', 
+      optionLabel: data.predictions?.safe?.label || 'Over 2.5 Goals' 
+    }));
+  };
+
   // Use index to simulate Risky badge for the second card (Arsenal vs Bayern) like in image
   const cardBadgeType = index === 1 ? 'risky' : 'safe';
 
@@ -49,6 +68,16 @@ const MatchCard = ({ match, format = 'card', index = 0 }) => {
             <span className="font-headline font-bold text-[11px] tracking-widest pl-2" style={{ color: statusColor }}>
               {data.status || (isSafe ? 'SAFE' : 'RISKY')}
             </span>
+            <button 
+              onClick={handleAddToCart}
+              disabled={inCart}
+              className={`ml-2 flex items-center justify-center p-1.5 rounded-full transition-colors ${
+                inCart ? 'bg-[#10B981] text-white' : 'bg-white/10 text-[#64748B] hover:text-white hover:bg-white/20'
+              }`}
+              title="Ajouter au ticket"
+            >
+              <span className="material-symbols-outlined text-[16px]">{inCart ? 'check' : 'add_shopping_cart'}</span>
+            </button>
           </div>
         </div>
       </div>
@@ -90,10 +119,22 @@ const MatchCard = ({ match, format = 'card', index = 0 }) => {
       {/* Prediction Footer Block */}
       <div className="mx-3 mb-3 mt-1 px-4 py-3 rounded-[12px] flex justify-between items-center" 
         style={{ background: 'rgba(0,0,0,0.18)' }}>
-        <span className="text-[9px] font-bold tracking-widest uppercase" style={{ color: 'var(--text-muted)' }}>PREDICTION</span>
-        <span className="text-[13px] font-bold tracking-wide" style={{ color: 'var(--green)' }}>
-          {data.predictions?.safe?.label || 'Over 2.5 Goals'}
-        </span>
+        <div>
+          <span className="text-[9px] font-bold tracking-widest uppercase" style={{ color: 'var(--text-muted)' }}>PREDICTION</span>
+          <span className="block text-[13px] font-bold tracking-wide" style={{ color: 'var(--green)' }}>
+            {data.predictions?.safe?.label || 'Over 2.5 Goals'}
+          </span>
+        </div>
+        <button 
+          onClick={handleAddToCart}
+          disabled={inCart}
+          className={`flex items-center justify-center p-1.5 rounded-full transition-colors ${
+            inCart ? 'bg-[#10B981] text-white' : 'bg-white/10 text-[#64748B] hover:text-white hover:bg-white/20'
+          }`}
+          title="Ajouter au ticket"
+        >
+          <span className="material-symbols-outlined text-[16px]">{inCart ? 'check' : 'add_shopping_cart'}</span>
+        </button>
       </div>
     </div>
   );

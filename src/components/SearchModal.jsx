@@ -2,18 +2,16 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import Modal from './Modal';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { useAsyncData } from '../hooks/useAsyncData';
-import { getMatches } from '../services/matches';
+import { useGetMatchesQuery } from '../store/apiSlice';
 import { formatMatchDate, getRecommendationTheme } from '../utils/match';
 
 const SearchModal = ({ open, onClose }) => {
   const [query, setQuery] = useState('');
   const debouncedQuery = useDebouncedValue(query, 350);
 
-  const { data, loading, error } = useAsyncData(
-    () => getMatches({ search: debouncedQuery.trim(), limit: 8 }),
-    [debouncedQuery],
-    { immediate: open && debouncedQuery.trim().length >= 2, initialData: { matches: [] } }
+  const { data = { matches: [] }, isLoading: loading, error } = useGetMatchesQuery(
+    { search: debouncedQuery.trim(), limit: 8 },
+    { skip: !open || debouncedQuery.trim().length < 2 }
   );
 
   const matches = data?.matches || [];
@@ -49,7 +47,7 @@ const SearchModal = ({ open, onClose }) => {
 
         {error ? (
           <div className="rounded-2xl border border-[#ff7a73]/25 bg-[#2d1318] p-6 text-center text-sm text-[#f5c2bf]">
-            {error.response?.data?.message || error.message}
+            {error.response?.data?.message || error.data?.message || error.error || error.message || 'Erreur réseau'}
           </div>
         ) : null}
 

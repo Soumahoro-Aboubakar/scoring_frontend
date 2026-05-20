@@ -3,6 +3,7 @@ import { Link, useLocation } from 'react-router-dom';
 const navItems = [
   { path: '/', label: 'HOME', icon: 'home' },
   { path: '/matches', label: 'MATCHES', icon: 'sports_soccer' },
+  { path: '/cart', label: 'CART', icon: 'shopping_cart' },
   { path: '/historique', label: 'HISTORY', icon: 'history' },
 ];
 

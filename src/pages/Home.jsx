@@ -1,12 +1,12 @@
 import { forwardRef, useEffect, useMemo, useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
 import DatePicker from 'react-datepicker';
 import 'react-datepicker/dist/react-datepicker.css';
 import { Link } from 'react-router-dom';
 import AsyncState from '../components/AsyncState';
 import Modal from '../components/Modal';
-import { useAsyncData } from '../hooks/useAsyncData';
-import { getHomeData } from '../services/matches';
-import api from '../api/axios';
+import { useGetHealthQuery, useGetHomeDataQuery } from '../store/apiSlice';
+import { setHomeFilter, setHomeSelectedDate } from '../store/uiSlice';
 import { formatMatchDate, getRecommendationTheme, getResultTheme } from '../utils/match';
 
 const FILTERS = [
@@ -49,65 +49,26 @@ const CustomDateInput = forwardRef(function CustomDateInput({ onClick, isActive,
 
 const Home = () => {
   const [topMatchModalOpen, setTopMatchModalOpen] = useState(false);
-  const [activeFilter, setActiveFilter] = useState('top');
-  // selectedDate is the date string (YYYY-MM-DD) currently selected in the UI.
-  // We initialize to null and set it once we obtain the server date. Until the
-  // server responds, API requests without an explicit `date` will let the
-  // backend default to its own current date (server-side). This ensures the
-  // server remains the primary source of truth.
-  const [selectedDate, setSelectedDate] = useState(null);
+  const dispatch = useDispatch();
+  const activeFilter = useSelector((state) => state.ui.homeFilter);
+  const selectedDate = useSelector((state) => state.ui.homeSelectedDate);
   const [page, setPage] = useState(1);
   const [allUpcomingMatches, setAllUpcomingMatches] = useState([]);
-  const [serverToday, setServerToday] = useState(null);
-  const [serverDateLoading, setServerDateLoading] = useState(true);
+  const healthQuery = useGetHealthQuery();
+  const { data, isLoading: loading, error } = useGetHomeDataQuery({ date: selectedDate, page });
 
-  // It's fine to call getHomeData even if `selectedDate` is null — the server
-  // will use its own current date as the canonical reference. We still fetch
-  // `/api/health` to display and control the selected date in the UI.
-  const { data, loading, error } = useAsyncData(() => getHomeData({ date: selectedDate, page }), [selectedDate, page]);
-
-  // Fetch server date on mount and set selectedDate to server date when available.
   useEffect(() => {
-    let mounted = true;
+    const ts = healthQuery.data?.timestamp;
+    if (selectedDate || !ts) return;
 
-    const fetchServerDate = async () => {
-      try {
-        const res = await api.get('/health');
-        const ts = res?.data?.timestamp;
-        if (ts && mounted) {
-          const iso = new Date(ts).toISOString().split('T')[0];
-          setServerToday(iso);
-          // If the UI has no explicit selection yet, use server date as selected.
-          setSelectedDate((prev) => prev || iso);
-        }
-      } catch (err) {
-        // Fallback: compute local date only if server is unavailable.
-        // We keep this as a fallback and log the situation.
-        // Note: this fallback is not primary — server date remains preferred.
-        // eslint-disable-next-line no-console
-        console.warn('Could not fetch server date, falling back to local date', err?.message || err);
-        if (mounted) {
-          const d = new Date();
-          const localIso = new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
-          setServerToday(localIso);
-          setSelectedDate((prev) => prev || localIso);
-        }
-      } finally {
-        if (mounted) setServerDateLoading(false);
-      }
-    };
-
-    fetchServerDate();
-
-    return () => { mounted = false; };
-  }, []);
+    dispatch(setHomeSelectedDate(new Date(ts).toISOString().split('T')[0]));
+  }, [dispatch, healthQuery.data?.timestamp, selectedDate]);
 
   useEffect(() => {
     if (page === 1) {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setAllUpcomingMatches(data?.upcomingMatches || []);
     } else if (data?.upcomingMatches) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setAllUpcomingMatches((prev) => {
         const existingIds = new Set(prev.map(m => m._id));
         const newMatches = data.upcomingMatches.filter(m => !existingIds.has(m._id));
@@ -124,7 +85,7 @@ const Home = () => {
     return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().split('T')[0];
   }, []);
 
-  const effectiveToday = serverToday || localFallbackToday;
+  const effectiveToday = healthQuery.data?.timestamp ? new Date(healthQuery.data.timestamp).toISOString().split('T')[0] : localFallbackToday;
   const computeRelative = (baseIso, offsetDays) => {
     const base = new Date(`${baseIso}T00:00:00Z`).getTime();
     const dt = new Date(base + offsetDays * 86400000);
@@ -208,7 +169,7 @@ const Home = () => {
                       <button
                         type="button"
                         key={item.id}
-                        onClick={() => { setSelectedDate(item.id); setPage(1); }}
+                        onClick={() => { dispatch(setHomeSelectedDate(item.id)); setPage(1); }}
                         className={`min-w-[88px] flex-shrink-0 snap-start rounded-2xl border px-4 py-3 text-center transition ${
                           selectedDate === item.id
                             ? 'border-[#4edea3] bg-[#10b981]/10'
@@ -233,7 +194,7 @@ const Home = () => {
                             const y = date.getFullYear();
                             const m = String(date.getMonth() + 1).padStart(2, '0');
                             const d = String(date.getDate()).padStart(2, '0');
-                            setSelectedDate(`${y}-${m}-${d}`);
+                            dispatch(setHomeSelectedDate(`${y}-${m}-${d}`));
                             setPage(1);
                           }
                         }}
@@ -243,8 +204,8 @@ const Home = () => {
                         }) || []}
                         customInput={
                           <CustomDateInput 
-                            isActive={![todayVal, yesterdayVal, dayBeforeVal].includes(selectedDate)}
-                            displayValue={![todayVal, yesterdayVal, dayBeforeVal].includes(selectedDate) ? formatDateShort(selectedDate) : "Autre"}
+                            isActive={Boolean(selectedDate) && ![todayVal, yesterdayVal, dayBeforeVal].includes(selectedDate)}
+                            displayValue={selectedDate && ![todayVal, yesterdayVal, dayBeforeVal].includes(selectedDate) ? formatDateShort(selectedDate) : "Autre"}
                           />
                         }
                         withPortal
@@ -278,9 +239,9 @@ const Home = () => {
                             <p className="font-headline text-base font-bold text-white break-words">
                               {match.homeTeam.name} vs {match.awayTeam.name}
                             </p>
-                            <p className="text-sm text-[#9fb0c7] break-words">{match.predictions.safe.label}</p>
+                            <p className="text-sm text-[#9fb0c7] break-words">{match.predictions.primary?.label || match.predictions.safe.label}</p>
                           </div>
-                          <span className="shrink-0 text-sm font-bold text-[#7dd3a7]">{match.predictions.safe.confidence}%</span>
+                          <span className="shrink-0 text-sm font-bold text-[#7dd3a7]">{match.predictions.primary?.confidence || match.predictions.safe.confidence}%</span>
                         </Link>
                       ))}
                     </div>
@@ -334,13 +295,14 @@ const Home = () => {
                               >
                                 {recommendation.title}
                               </span>
-                              <span className="font-headline text-xl font-bold text-[#7dd3a7]">{match.predictions.safe.confidence}%</span>
+                              <span className="font-headline text-xl font-bold text-[#7dd3a7]">{match.predictions.primary?.confidence || match.predictions.safe.confidence}%</span>
                             </div>
                             <h3 className="mt-6 break-words font-headline text-xl font-bold text-white">{match.homeTeam.name}</h3>
                             <p className="break-words text-sm text-[#7b8aa5]">vs {match.awayTeam.name}</p>
                             <div className="mt-6 rounded-2xl bg-[#091321] p-4">
                               <p className="text-[10px] font-bold uppercase tracking-[0.24em] text-[#7b8aa5]">Option proposée</p>
-                              <p className="mt-2 break-words text-sm font-semibold text-white">{match.predictions.safe.label}</p>
+                              <p className="mt-2 break-words text-sm font-semibold text-white">{match.predictions.primary?.label || match.predictions.safe.label}</p>
+                              <p className="mt-1 break-words text-xs text-[#94a3b8]">Score exact {match.predictions.exactScore?.label || '--'} • {match.predictions.secondary?.label || match.predictions.risky?.label || 'option secondaire à confirmer'}</p>
                               <p className="mt-1 break-words text-xs text-[#94a3b8]">{match.competition.name} • {formatMatchDate(match.matchDate)} • {match.matchTime}</p>
                             </div>
                           </Link>
@@ -377,7 +339,7 @@ const Home = () => {
                             <h3 className="mt-1 break-words font-headline text-lg font-bold text-white">
                               {match.homeTeam.name} vs {match.awayTeam.name}
                             </h3>
-                            <p className="mt-1 break-words text-sm text-[#9fb0c7]">{match.predictions.safe.label}</p>
+                            <p className="mt-1 break-words text-sm text-[#9fb0c7]">{match.predictions.primary?.label || match.predictions.safe.label}</p>
                           </div>
                         </div>
                         <div className="shrink-0 text-right">
@@ -444,7 +406,7 @@ const Home = () => {
                     <button
                       key={filter.key}
                       type="button"
-                      onClick={() => setActiveFilter(filter.key)}
+                      onClick={() => dispatch(setHomeFilter(filter.key))}
                       className={`rounded-full px-4 py-2 text-sm font-bold transition ${
                         activeFilter === filter.key
                           ? 'bg-[#10b981] text-[#032919]'
@@ -480,7 +442,8 @@ const Home = () => {
                             <h3 className="mt-1 font-headline text-lg font-bold text-white">
                               {match.homeTeam.name} vs {match.awayTeam.name}
                             </h3>
-                            <p className="mt-1 text-sm text-[#9fb0c7]">{match.predictions.safe.label}</p>
+                            <p className="mt-1 text-sm text-[#9fb0c7]">{match.predictions.primary?.label || match.predictions.safe.label}</p>
+                            <p className="mt-1 text-xs text-[#64748b]">Score exact {match.predictions.exactScore?.label || '--'} • {match.predictions.secondary?.label || match.predictions.risky?.label || 'secondaire à confirmer'}</p>
                           </div>
                           <div className="text-right">
                             <span
@@ -489,7 +452,7 @@ const Home = () => {
                             >
                               {recommendation.label}
                             </span>
-                            <p className="mt-2 font-headline text-lg font-bold text-[#7dd3a7]">{match.predictions.safe.confidence}%</p>
+                            <p className="mt-2 font-headline text-lg font-bold text-[#7dd3a7]">{match.predictions.primary?.confidence || match.predictions.safe.confidence}%</p>
                           </div>
                         </Link>
                       );

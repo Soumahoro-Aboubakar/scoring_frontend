@@ -1,9 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import AsyncState from '../components/AsyncState';
-import { useAsyncData } from '../hooks/useAsyncData';
-import { getMatches } from '../services/matches';
-import { getChartStats, getGlobalStats } from '../services/stats';
+import { useGetChartStatsQuery, useGetGlobalStatsQuery, useGetMatchesQuery } from '../store/apiSlice';
 import { formatMatchDate, getResultTheme } from '../utils/match';
 
 const HistoryChart = ({ points }) => {
@@ -42,11 +40,11 @@ const HistoryChart = ({ points }) => {
 
 const History = () => {
   const [period, setPeriod] = useState(30);
-  const statsQuery = useAsyncData(getGlobalStats, []);
-  const chartQuery = useAsyncData(() => getChartStats(period), [period]);
-  const matchesQuery = useAsyncData(() => getMatches({ limit: 20, status: 'completed' }), []);
+  const statsQuery = useGetGlobalStatsQuery();
+  const chartQuery = useGetChartStatsQuery(period);
+  const matchesQuery = useGetMatchesQuery({ limit: 20, status: 'completed' });
 
-  const loading = statsQuery.loading || chartQuery.loading || matchesQuery.loading;
+  const loading = statsQuery.isLoading || chartQuery.isLoading || matchesQuery.isLoading;
   const error = statsQuery.error || chartQuery.error || matchesQuery.error;
 
   return (
@@ -60,9 +58,11 @@ const History = () => {
       >
         {statsQuery.data ? (
           <>
-            <section className="grid gap-4 md:grid-cols-4">
+            <section className="grid gap-4 md:grid-cols-6">
               {[
                 { label: 'Taux de réussite', value: `${statsQuery.data.successRate}%`, accent: '#10b981' },
+                { label: 'Score exact', value: `${statsQuery.data.validation?.exactScoreRate || 0}%`, accent: '#7dd3a7' },
+                { label: 'Réussite partielle', value: `${statsQuery.data.validation?.partialRate || 0}%`, accent: '#38bdf8' },
                 { label: 'Pronostics gagnés', value: statsQuery.data.won, accent: '#4edea3' },
                 { label: 'Pronostics perdus', value: statsQuery.data.lost, accent: '#ff7a73' },
                 { label: 'Matchs en attente', value: statsQuery.data.pending, accent: '#ee9800' },
@@ -134,6 +134,11 @@ const History = () => {
                           {match.homeTeam.name} vs {match.awayTeam.name}
                         </h3>
                         <p className="mt-1 text-sm text-[#9fb0c7]">{match.predictions.safe.label}</p>
+                        {match.validation?.checkedAt ? (
+                          <p className={`mt-1 text-xs font-bold ${match.validation.primaryCorrect ? 'text-[#7dd3a7]' : 'text-[#ff7a73]'}`}>
+                            {match.validation.exactScoreCorrect ? 'Score exact validé' : match.validation.primaryCorrect ? 'Prédiction validée' : 'Prédiction échouée'}
+                          </p>
+                        ) : null}
                       </div>
                       <div className="text-right">
                         <p className="font-headline text-lg font-bold text-white">{match.result?.score || '--'}</p>

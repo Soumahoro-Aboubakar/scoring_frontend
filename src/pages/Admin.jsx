@@ -12,7 +12,19 @@ const AdminMatchForm = ({ match, onSave, onCancel }) => {
     competition: { name: '', type: 'Autre' },
     matchDate: new Date().toISOString().split('T')[0],
     matchTime: '20:00',
-    predictions: { safe: { label: '', confidence: 70 }, risky: { label: '', confidence: 30 }, notBet: false },
+    predictions: {
+      safe: { label: '', confidence: 70 },
+      risky: { label: '', confidence: 30 },
+      exactScore: { home: 1, away: 0, label: '1-0', confidence: 55 },
+      tacticalProfile: {
+        home: { type: 'equilibree', explanation: '' },
+        away: { type: 'equilibree', explanation: '' }
+      },
+      goalEstimate: { minimumGoals: 1, label: 'Minimum 1 but estimé', confidence: 60, cleanSheetProbability: 35 },
+      probabilities: { homeWin: 45, draw: 28, awayWin: 27, over25: 50, bothTeamsScore: 48 },
+      analysis: { summary: '', logic: '', statistics: '', recentForm: '', offensivePower: '', defensiveStability: '', trends: '', risks: '' },
+      notBet: false
+    },
     explanation: '',
     odds: 1.5,
     isDailyTicket: false
@@ -144,6 +156,50 @@ const AdminMatchForm = ({ match, onSave, onCancel }) => {
             </div>
           </div>
         </div>
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-4 gap-4">
+          <div>
+            <label className="text-[10px] mb-1 block" style={{ color: 'var(--text-muted)' }}>Score domicile</label>
+            <input type="number" min="0" value={form.predictions.exactScore?.home ?? 0}
+              onChange={e => { handleChange('predictions.exactScore.home', parseInt(e.target.value) || 0); handleChange('predictions.exactScore.label', `${parseInt(e.target.value) || 0}-${form.predictions.exactScore?.away ?? 0}`); }}
+              className="w-full rounded-xl px-4 py-2 text-sm" style={inputStyle} />
+          </div>
+          <div>
+            <label className="text-[10px] mb-1 block" style={{ color: 'var(--text-muted)' }}>Score extérieur</label>
+            <input type="number" min="0" value={form.predictions.exactScore?.away ?? 0}
+              onChange={e => { handleChange('predictions.exactScore.away', parseInt(e.target.value) || 0); handleChange('predictions.exactScore.label', `${form.predictions.exactScore?.home ?? 0}-${parseInt(e.target.value) || 0}`); }}
+              className="w-full rounded-xl px-4 py-2 text-sm" style={inputStyle} />
+          </div>
+          <div>
+            <label className="text-[10px] mb-1 block" style={{ color: 'var(--text-muted)' }}>Confiance score</label>
+            <input type="number" min="0" max="100" value={form.predictions.exactScore?.confidence ?? 0}
+              onChange={e => handleChange('predictions.exactScore.confidence', parseInt(e.target.value) || 0)}
+              className="w-full rounded-xl px-4 py-2 text-sm" style={inputStyle} />
+          </div>
+          <div>
+            <label className="text-[10px] mb-1 block" style={{ color: 'var(--text-muted)' }}>Minimum buts</label>
+            <input type="number" min="0" value={form.predictions.goalEstimate?.minimumGoals ?? 1}
+              onChange={e => handleChange('predictions.goalEstimate.minimumGoals', parseInt(e.target.value) || 0)}
+              className="w-full rounded-xl px-4 py-2 text-sm" style={inputStyle} />
+          </div>
+        </div>
+        <div className="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4">
+          {[['home', 'Profil domicile'], ['away', 'Profil extérieur']].map(([side, label]) => (
+            <div key={side}>
+              <label className="text-[10px] mb-1 block" style={{ color: 'var(--text-muted)' }}>{label}</label>
+              <select value={form.predictions.tacticalProfile?.[side]?.type || 'equilibree'}
+                onChange={e => handleChange(`predictions.tacticalProfile.${side}.type`, e.target.value)}
+                className="w-full rounded-xl px-4 py-2 text-sm mb-2" style={inputStyle}>
+                {['offensive', 'defensive', 'hybride', 'agressive offensivement', 'prudente defensivement', 'equilibree'].map(profile => (
+                  <option key={profile} value={profile}>{profile}</option>
+                ))}
+              </select>
+              <textarea value={form.predictions.tacticalProfile?.[side]?.explanation || ''}
+                onChange={e => handleChange(`predictions.tacticalProfile.${side}.explanation`, e.target.value)}
+                rows={2} className="w-full rounded-xl px-4 py-2 text-sm resize-none" style={inputStyle}
+                placeholder="Pourquoi ce profil tactique ?" />
+            </div>
+          ))}
+        </div>
         <label className="flex items-center gap-2 mt-3 cursor-pointer">
           <input type="checkbox" checked={form.predictions.notBet}
             onChange={e => handleChange('predictions.notBet', e.target.checked)} className="rounded" />
@@ -152,7 +208,7 @@ const AdminMatchForm = ({ match, onSave, onCancel }) => {
       </div>
 
       <div>
-        <label className="text-[10px] font-bold uppercase tracking-wider mb-1 block" style={{ color: 'var(--text-muted)' }}>Explication</label>
+        <label className="text-[10px] font-bold uppercase tracking-wider mb-1 block" style={{ color: 'var(--text-muted)' }}>Explication générale</label>
         <textarea value={form.explanation} onChange={e => handleChange('explanation', e.target.value)}
           rows={3} className="w-full rounded-xl px-4 py-3 text-sm resize-none" style={inputStyle}
           placeholder="Forme récente, historique des confrontations..." />
@@ -314,7 +370,7 @@ const Admin = () => {
         const adminUser = admin?.username || 'admin';
         hist.push({ to: newStatus, score: score || '', at: now, by: adminUser });
         cur[matchId] = hist;
-        try { localStorage.setItem('matchStatusHistory', JSON.stringify(cur)); } catch (e) { /* ignore */ }
+        try { localStorage.setItem('matchStatusHistory', JSON.stringify(cur)); } catch { /* ignore */ }
         return cur;
       });
 
